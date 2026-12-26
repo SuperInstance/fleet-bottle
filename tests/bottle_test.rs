@@ -1,5 +1,5 @@
-use fleet_bottle::*;
 use chrono::{Duration, Utc};
+use fleet_bottle::*;
 
 #[test]
 fn broadcast_bottle() {
@@ -209,4 +209,5 @@ fn memory_transport_roundtrip() {
 
     // Buffer is drained
     let empty = transport.receive().unwrap();
-    assert!(empty.is_empty());}
+    assert!(empty.is_empty());
+}

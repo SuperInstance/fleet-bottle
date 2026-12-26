@@ -1,15 +1,17 @@
 [package]
 name = "fleet-bottle"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2021"
 description = "Bottle protocol: inter-agent messaging for the SuperInstance fleet"
 license = "MIT"
+repository = "https://github.com/SuperInstance/fleet-bottle"
+exclude = ["AGENT.md", "CLAUDE.md", "memory/"]
 
 [dependencies]
 uuid = { version = "1", features = ["v4", "serde"] }
 chrono = { version = "0.4", features = ["serde"] }
 serde = { version = "1", features = ["derive"] }
-serde_json = "1"
+serde_json = { version = "1", features = ["float_roundtrip"] }
 thiserror = "2"
 
 [dev-dependencies]

@@ -11,11 +11,11 @@ pub mod transport;
 
 pub use bottle::{Bottle, BottleBuilder, Priority};
 pub use payload::{
-    AlertMessage, AlertSeverity, BottleCommand, BottlePayload, BottleState,
-    ConsensusVote, DiscoveryReport, VoteValue,
+    AlertMessage, AlertSeverity, BottleCommand, BottlePayload, BottleState, ConsensusVote,
+    DiscoveryReport, VoteValue,
 };
-pub use protocol::{WireFormat, WireError, encode, decode};
-pub use transport::{Transport, MemoryTransport};
+pub use protocol::{decode, encode, WireError, WireFormat};
+pub use transport::{MemoryTransport, Transport};
 
 /// Unique identifier for an agent in the fleet.
 pub type AgentId = String;

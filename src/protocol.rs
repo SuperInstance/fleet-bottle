@@ -1,6 +1,6 @@
 use thiserror::Error;
 
-use crate::Bottle;
+use crate::{Bottle, BottlePayload};
 
 /// Errors that can occur during wire-format operations.
 #[derive(Debug, Error)]
@@ -13,6 +13,9 @@ pub enum WireError {
 
     #[error("unsupported format version: {0}")]
     UnsupportedVersion(u8),
+
+    #[error("cannot encode: {0}")]
+    Unencodable(&'static str),
 }
 
 /// Wire format for bottle serialization.
@@ -32,6 +35,12 @@ const MAGIC: [u8; 4] = [0xF1, 0xB0, 0x71, 0x1E]; // "FBO" + 0x1E
 
 /// Serialize a bottle to the given wire format.
 pub fn encode(bottle: &Bottle, format: WireFormat) -> Result<Vec<u8>, WireError> {
+    // JSON writes NaN and infinity as null, which could never be read back.
+    if let BottlePayload::Discovery(report) = &bottle.payload {
+        if !report.confidence.is_finite() {
+            return Err(WireError::Unencodable("confidence is not a finite number"));
+        }
+    }
     match format {
         WireFormat::Json => {
             let json = serde_json::to_vec(bottle)?;
@@ -48,7 +57,8 @@ pub fn encode(bottle: &Bottle, format: WireFormat) -> Result<Vec<u8>, WireError>
             // compatibility with CF Workers (no proc-macro binary deps).
             // Future versions can switch to a true binary encoding.
             let json = serde_json::to_vec(bottle)?;
-            let len = json.len() as u32;
+            let len = u32::try_from(json.len())
+                .map_err(|_| WireError::Unencodable("longer than a frame can hold"))?;
 
             let mut out = Vec::with_capacity(4 + 1 + 4 + json.len());
             out.extend_from_slice(&MAGIC);
@@ -63,7 +73,7 @@ pub fn encode(bottle: &Bottle, format: WireFormat) -> Result<Vec<u8>, WireError>
 /// Deserialize a bottle from raw bytes, auto-detecting format.
 pub fn decode(data: &[u8]) -> Result<Bottle, WireError> {
     // Detect format by checking for the magic bytes.
-    if data.len() >= 5 && data[0..4] == MAGIC && data[4] == BINARY_VERSION {
+    if data.starts_with(&MAGIC) {
         decode_binary_v1(data)
     } else {
         decode_json(data)
@@ -93,7 +103,11 @@ fn decode_binary_v1(data: &[u8]) -> Result<Bottle, WireError> {
 
     let len = u32::from_be_bytes([data[5], data[6], data[7], data[8]]) as usize;
 
-    if data.len() < 9 + len {
+    if data.len() - 9 > len {
+        return Err(WireError::BinaryDecode("bytes after the frame".into()));
+    }
+
+    if data.len() - 9 < len {
         return Err(WireError::BinaryDecode(
             "frame truncated — not enough data".into(),
         ));

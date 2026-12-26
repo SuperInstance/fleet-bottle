@@ -8,18 +8,13 @@ use crate::payload::BottlePayload;
 use crate::AgentId;
 
 /// Message priority level.
-#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, PartialOrd, Ord, Default)]
 pub enum Priority {
     Low = 0,
+    #[default]
     Normal = 1,
     High = 2,
     Emergency = 3,
-}
-
-impl Default for Priority {
-    fn default() -> Self {
-        Priority::Normal
-    }
 }
 
 /// A Bottle — an immutable inter-agent message.
@@ -55,14 +50,19 @@ impl Bottle {
     /// Check whether this bottle has expired relative to the given time.
     pub fn is_expired(&self, now: DateTime<Utc>) -> bool {
         match self.ttl {
-            Some(ttl) => now > self.timestamp + ttl,
+            Some(ttl) => match self.timestamp.checked_add_signed(ttl) {
+                Some(end) => now > end,
+                // Past the end of the calendar: never if positive.
+                None => ttl < Duration::zero(),
+            },
             None => false,
         }
     }
 
     /// Returns the expiry time, if a TTL is set.
     pub fn expires_at(&self) -> Option<DateTime<Utc>> {
-        self.ttl.map(|ttl| self.timestamp + ttl)
+        self.ttl
+            .and_then(|ttl| self.timestamp.checked_add_signed(ttl))
     }
 
     /// Whether this bottle is addressed to a specific agent (not broadcast).
