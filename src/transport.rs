@@ -13,6 +13,10 @@ pub trait Transport {
     fn send(&self, bottle: &Bottle) -> Result<(), Self::Error>;
 
     /// Receive bottles that are available right now (non-blocking).
+    ///
+    /// [`MemoryTransport`] returns higher priorities first and leaves out
+    /// expired bottles. If a frame cannot be decoded it returns the error
+    /// once; the readable bottles come with the next call.
     fn receive(&self) -> Result<Vec<Bottle>, Self::Error>;
 }
 
@@ -62,11 +66,25 @@ impl Transport for MemoryTransport {
 
     fn receive(&self) -> Result<Vec<Bottle>, Self::Error> {
         let mut buf = self.buffer.lock().unwrap();
-        let bottles: Result<Vec<Bottle>, _> = buf
-            .drain(..)
-            .map(|data| protocol::decode(&data).map_err(Into::into))
-            .collect();
-        bottles
+        let mut good = Vec::new();
+        let mut first_error = None;
+        for data in buf.drain(..) {
+            match protocol::decode(&data) {
+                Ok(bottle) => good.push((bottle, data)),
+                Err(e) => first_error = first_error.or(Some(e)),
+            }
+        }
+        if let Some(e) = first_error {
+            // The unreadable frames are dropped; the others wait for the next call.
+            buf.extend(good.into_iter().map(|(_, data)| data));
+            return Err(e.into());
+        }
+        let now = chrono::Utc::now();
+        let mut bottles: Vec<Bottle> = good.into_iter().map(|(bottle, _)| bottle).collect();
+        bottles.retain(|b| !b.is_expired(now));
+        // Stable: equal priorities keep their arrival order.
+        bottles.sort_by_key(|b| std::cmp::Reverse(b.priority));
+        Ok(bottles)
     }
 }
 
